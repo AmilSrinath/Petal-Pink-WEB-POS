@@ -21,11 +21,13 @@ import {
   HistoryIcon,
   AlertTriangleIcon,
   ChevronDownIcon,
+  PrinterIcon,
 } from 'lucide-react';
 import { FilterBar } from '../components/FilterBar';
 import { DataTable, Column } from '../components/DataTable';
 import { CourierBagCombobox, CourierBag } from '../components/CourierBagCombobox';
 import { ReturnDamageModal } from '../components/ReturnDamageModal';
+import { printThermalLabel } from '../utils/printThermalLabel';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -550,9 +552,22 @@ const CustomerOrderHistoryModal = ({
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 mb-1">
                             {order.orderCode?.trim() ? (
-                              <span className="text-sm font-semibold text-gray-900 font-mono">
-                                {order.orderCode}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-semibold text-gray-900 font-mono">
+                                  {order.orderCode}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    printThermalLabel(order.orderCode!.trim(), order.customerName);
+                                  }}
+                                  title={`Print tracking label (${order.orderCode})`}
+                                  className="inline-flex items-center justify-center p-1 rounded text-gray-400 hover:text-indigo-600 hover:bg-indigo-100 transition-colors"
+                                >
+                                  <PrinterIcon className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             ) : (
                               <span className="text-xs text-gray-400 italic">No tracking code</span>
                             )}
@@ -901,99 +916,6 @@ const OrderActionModal = ({
     return undefined;
   };
 
-  // Add this utility function outside the component
-    const printThermalLabel = (trackingCode: string, customerName: string) => {
-      const labelHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <style>
-            @page {
-              size: 50mm 25mm;
-              margin: 0;
-            }
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body {
-              width: 50mm;
-              height: 25mm;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              font-family: Arial, sans-serif;
-              padding: 2mm;
-            }
-            .brand {
-              font-size: 9pt;
-              font-weight: bold;
-              margin-bottom: 1mm;
-              letter-spacing: 1px;
-            }
-            .barcode-area {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              width: 100%;
-            }
-            svg {
-              width: 44mm;
-              height: 12mm;
-            }
-            .tracking-text {
-              font-size: 10pt;
-              margin-top: 0.5mm;
-              letter-spacing: 1.5px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="brand">Petal Pink</div>
-          <div class="barcode-area">
-            <svg id="barcode"></svg>
-            <div class="tracking-text">${trackingCode}</div>
-          </div>
-          <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-          <script>
-            JsBarcode("#barcode", "${trackingCode}", {
-              format: "CODE128",
-              width: 2,
-              height: 40,
-              displayValue: false,
-              margin: 0,
-            });
-            window.onload = () => {
-              setTimeout(() => {
-                window.print();
-                window.onafterprint = () => window.close();
-              }, 300);
-            };
-          </script>
-        </body>
-        </html>
-      `;
-
-      const iframe = document.createElement('iframe');
-      iframe.style.position = 'fixed';
-      iframe.style.top = '-9999px';
-      iframe.style.left = '-9999px';
-      iframe.style.width = '50mm';
-      iframe.style.height = '25mm';
-      document.body.appendChild(iframe);
-
-      const doc = iframe.contentWindow?.document;
-      if (!doc) return;
-      doc.open();
-      doc.write(labelHtml);
-      doc.close();
-
-      // Cleanup after printing
-      iframe.onload = () => {
-        setTimeout(() => {
-          document.body.removeChild(iframe);
-        }, 5000);
-      };
-    };
-
   const handleActionClick = async (btn: ActionButton) => {
     if (isButtonDisabled(btn)) return;
 
@@ -1185,9 +1107,21 @@ const OrderActionModal = ({
         <div className="flex items-center justify-between rounded-t-2xl bg-gradient-to-r from-teal-600 to-teal-700 px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-white">Order Actions</h3>
-            <p className="text-xs text-teal-100 mt-0.5">
-              {order.orderCode || '—'} · {order.customerName}
-            </p>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-teal-100 font-mono">
+                {order.orderCode || '—'} · {order.customerName}
+              </p>
+              {order.orderCode?.trim() && (
+                <button
+                  type="button"
+                  onClick={() => printThermalLabel(order.orderCode!.trim(), order.customerName)}
+                  title={`Print tracking label (${order.orderCode})`}
+                  className="inline-flex items-center justify-center p-1 rounded text-teal-100 hover:text-white hover:bg-white/20 transition-colors"
+                >
+                  <PrinterIcon className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
           <button
             onClick={onClose}
@@ -1433,6 +1367,7 @@ const OrderViewModal = ({ order, isOpen, onClose, statusTypes }: OrderViewModalP
     { label: 'Phone Two',     value: order.phoneTwo     || '—' },
     { label: 'Order Type',    value: order.orderType    || '—' },
     { label: 'Date',          value: order.date         || '—' },
+    ...(order.deliveredDate ? [{ label: 'Delivered Date', value: order.deliveredDate.split('T')[0] }] : []),
     { label: 'COD Amount',    value: `Rs. ${order.cod.toFixed(2)}` },
     { label: 'Total Amount',  value: `Rs. ${order.totalAmount.toFixed(2)}` },
   ];
@@ -1448,7 +1383,19 @@ const OrderViewModal = ({ order, isOpen, onClose, statusTypes }: OrderViewModalP
         <div className="flex items-center justify-between bg-gradient-to-r from-gray-700 to-gray-800 px-5 py-4 shrink-0">
           <div>
             <h3 className="text-base font-bold text-white">Order Details</h3>
-            <p className="text-xs text-gray-300 mt-0.5">{order.orderCode || 'No Tracking'}</p>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-gray-300 font-mono">{order.orderCode || 'No Tracking'}</p>
+              {order.orderCode?.trim() && (
+                <button
+                  type="button"
+                  onClick={() => printThermalLabel(order.orderCode!.trim(), order.customerName)}
+                  title={`Print tracking label (${order.orderCode})`}
+                  className="inline-flex items-center justify-center p-1 rounded text-gray-300 hover:text-white hover:bg-white/20 transition-colors"
+                >
+                  <PrinterIcon className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
           <button
             onClick={onClose}
@@ -1470,7 +1417,21 @@ const OrderViewModal = ({ order, isOpen, onClose, statusTypes }: OrderViewModalP
             {fields.map((f) => (
               <div key={f.label} className="flex items-center justify-between py-2.5">
                 <span className="text-xs font-medium text-gray-500">{f.label}</span>
-                <span className="text-sm font-semibold text-gray-800">{f.value}</span>
+                {f.label === 'Order Code' && f.value && f.value !== '-' && f.value !== '—' ? (
+                  <div className="flex items-center gap-1.5 justify-end">
+                    <span className="text-sm font-semibold text-gray-800 font-mono">{f.value}</span>
+                    <button
+                      type="button"
+                      onClick={() => printThermalLabel(String(f.value).trim(), order.customerName)}
+                      title={`Print tracking label (${f.value})`}
+                      className="inline-flex items-center justify-center p-1 rounded text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                    >
+                      <PrinterIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-sm font-semibold text-gray-800">{f.value}</span>
+                )}
               </div>
             ))}
           </div>
@@ -2534,9 +2495,16 @@ export function SalesPage() {
       const errText = await res.text();
       throw new Error(errText || `Server error: ${res.status}`);
     }
+    const nowIso = new Date().toISOString();
     setOrders((prev) =>
       prev.map((o) =>
-        o.deliveryId === order.deliveryId ? { ...o, statusId } : o
+        o.deliveryId === order.deliveryId
+          ? {
+              ...o,
+              statusId,
+              ...(statusId === 5 ? { deliveredDate: nowIso } : {}),
+            }
+          : o
       )
     );
   }, []);
@@ -2579,7 +2547,30 @@ export function SalesPage() {
   // ── Table columns ─────────────────────────────────────────────────────────
 
   const orderColumns: Column<Order>[] = [
-    { header: 'Order Code', accessor: 'orderCode', className: 'font-medium text-teal-600' },
+    {
+      header: 'Order Code',
+      accessor: (row) => {
+        const code = row.orderCode?.trim();
+        if (!code) return <span className="text-gray-400 italic">—</span>;
+        return (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="font-medium text-teal-600 font-mono select-all">{code}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                printThermalLabel(code, row.customerName);
+              }}
+              title={`Print tracking label (${code})`}
+              className="inline-flex items-center justify-center p-1 rounded text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+            >
+              <PrinterIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      },
+      className: 'font-medium text-teal-600',
+    },
     { header: 'Customer Name', accessor: 'customerName' },
     { header: 'Phone One', accessor: 'phoneOne' },
     { header: 'Phone Two', accessor: 'phoneTwo' },
@@ -2613,6 +2604,19 @@ export function SalesPage() {
             className="flex h-7 w-7 items-center justify-center rounded-md border border-teal-200 bg-teal-50 text-teal-600 shadow-sm transition-all hover:border-teal-300 hover:bg-teal-100 hover:text-teal-700 active:scale-95"
           >
             <PencilIcon className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (row.orderCode?.trim()) {
+                printThermalLabel(row.orderCode.trim(), row.customerName);
+              }
+            }}
+            disabled={!row.orderCode?.trim()}
+            title={row.orderCode?.trim() ? `Print tracking label (${row.orderCode})` : 'No tracking code to print'}
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-indigo-200 bg-indigo-50 text-indigo-600 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-100 hover:text-indigo-700 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <PrinterIcon className="h-3.5 w-3.5" />
           </button>
         </div>
       ),
